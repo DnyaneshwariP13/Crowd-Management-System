@@ -1,21 +1,17 @@
 # Project Progress
 
 ## Current Phase
-**Phase 0 — Architecture, Requirements & Contract Discovery (Completed)**
+
+**All Core Phases & Live Staging Verification Complete**
 
 ## Completed
-- [x] Read and analyzed all 6 pages of `crowd-management-problem-statement-1 (1).docx`.
-- [x] Verified external reachability of `https://hiring-dev.internal.kloudspot.com` (`146.190.9.18`).
-- [x] Extracted full OpenAPI 3.0.0 specification from `https://hiring-dev.internal.kloudspot.com/api-docs/swagger-ui-init.js`.
-- [x] Probed `/api/health` (`401 Unauthorized`) and `/socket.io/?EIO=4&transport=polling` (`HTTP 200`, `upgrades: ["websocket"]`).
-- [x] Created `AGENTS.md` and `docs/` (`REQUIREMENTS.md`, `API_CONTRACTS.md`, `ARCHITECTURE.md`, `DESIGN_SYSTEM.md`, `DECISIONS.md`, `IMPLEMENTATION_PLAN.md`, `DEPLOYMENT.md`, `PROGRESS.md`).
 
-## Active Blockers (Must Resolve Before Implementation)
+- [x] **Phase 0/1 – Phase 11**: Architecture, Foundation, Design System, Auth, API Layer, Overview Dashboard (Apache ECharts), Crowd Entries (TanStack Table), Real-Time Socket.IO, Production Hardening, Automated Testing, CI/CD + Deployment configs, and CrowdSense UI/UX + Interactive Chart enhancements.
+- [x] **Live Staging API Schema Verification**:
+  - Verified `POST /api/auth/login` (`{ token }`), `GET /api/sites` (5 sites), `POST /api/analytics/footfall`, `POST /api/analytics/dwell`, `POST /api/analytics/occupancy` (`{ siteId, fromUtc, toUtc, timezone, buckets: [{ utc, local, avg }] }`), `POST /api/analytics/demographics` (`{ ..., buckets: [{ utc, local, male, female }] }`), and `POST /api/analytics/entry-exit` (`personId, personName, gender, zoneId, zoneName, severity, entryUtc, entryLocal, exitUtc, exitLocal, dwellMinutes`).
+  - Closed `BLOCKER-02`, `BLOCKER-04`, and `BLOCKER-05` in `docs/API_CONTRACTS.md`, `authSchema.ts`, and `analyticsSchema.ts`.
+
+## Active Blockers
+
 - **BLOCKER-01**: Figma `UI Prototype` URL, comments, and cURL examples could not be extracted from rendered `.docx` page images.
-- **BLOCKER-02**: Swagger omits response schemas for `POST /api/auth/login`, `POST /api/analytics/occupancy`, and `POST /api/analytics/demographics`.
-- **BLOCKER-03**: Socket.IO `alert` and `live_occupancy` JSON payload schemas and handshake auth requirements are undocumented.
-- **BLOCKER-04**: No test/demo login credentials available to inspect live authenticated responses.
-- **BLOCKER-05**: Assessment §5.3 lists `Gender` in Crowd Entries, which is absent from Swagger `/api/analytics/entry-exit` response schema.
-
-## Next Step
-Resolve blockers above, then begin **Phase 1: Project Scaffold & Core Infrastructure**.
+- **BLOCKER-03**: Socket.IO `alert` and `live_occupancy` exact JSON field names and handshake auth requirements remain unverified until live simulation events are observed.

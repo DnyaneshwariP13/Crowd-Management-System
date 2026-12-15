@@ -4,12 +4,12 @@
 
 ## 1. Environment & Connectivity Verification
 
-| Check | Target | Result |
-| --- | --- | --- |
-| DNS Resolution | `hiring-dev.internal.kloudspot.com` | **Accessible externally** — resolves to `A 146.190.9.18` (AWS Route53 NS). |
-| Swagger UI | `GET https://hiring-dev.internal.kloudspot.com/api-docs/` | **HTTP 200** — OpenAPI 3.0.0 spec embedded in `swagger-ui-init.js`. |
-| API Base URL | `https://hiring-dev.internal.kloudspot.com/api` | Verified prefix for all REST endpoints. |
-| Health Endpoint | `GET https://hiring-dev.internal.kloudspot.com/api/health` | **HTTP 401 Unauthorized** (Discrepancy: Swagger lists it as public, live server requires auth). |
+| Check           | Target                                                                             | Result                                                                                                       |
+| --------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| DNS Resolution  | `hiring-dev.internal.kloudspot.com`                                                | **Accessible externally** — resolves to `A 146.190.9.18` (AWS Route53 NS).                                   |
+| Swagger UI      | `GET https://hiring-dev.internal.kloudspot.com/api-docs/`                          | **HTTP 200** — OpenAPI 3.0.0 spec embedded in `swagger-ui-init.js`.                                          |
+| API Base URL    | `https://hiring-dev.internal.kloudspot.com/api`                                    | Verified prefix for all REST endpoints.                                                                      |
+| Health Endpoint | `GET https://hiring-dev.internal.kloudspot.com/api/health`                         | **HTTP 401 Unauthorized** (Discrepancy: Swagger lists it as public, live server requires auth).              |
 | Socket.IO Probe | `GET https://hiring-dev.internal.kloudspot.com/socket.io/?EIO=4&transport=polling` | **HTTP 200** — Engine.IO v4 active (`upgrades: ["websocket"]`, `pingInterval: 25000`, `pingTimeout: 20000`). |
 
 ---
@@ -21,6 +21,7 @@
 - **Global Security**: Applied globally in OpenAPI spec (`security: [{ bearerAuth: [] }]`).
 
 ### `POST /api/auth/login`
+
 - **Summary**: Login and get JWT token
 - **Request Body** (`application/json`, required):
   ```json
@@ -30,7 +31,7 @@
   }
   ```
 - **Responses**:
-  - `200`: JWT token *(Exact JSON shape is **UNSPECIFIED** in Swagger — e.g. `{ token }` vs `{ accessToken, user }`. Must be verified with valid credentials or cURL examples.)*
+  - `200`: `{ "token": "<JWT>" }` _(Verified against live `POST /api/auth/login`)_
   - `401`: Invalid credentials
 
 ---
@@ -38,6 +39,7 @@
 ## 3. Sites Endpoints
 
 ### `GET /api/sites`
+
 - **Auth**: Bearer JWT required
 - **Response `200`** (`application/json`): Array of Site objects:
   ```json
@@ -61,6 +63,7 @@
 - **Response `401`**: Unauthorized
 
 ### `GET /api/sites/{id}`
+
 - **Auth**: Bearer JWT required
 - **Path Param**: `id` (`string`, required, e.g. `SITE-AE-DXB-001`)
 - **Response `200`**: Single Site object (same schema as above)
@@ -74,6 +77,7 @@
 > **Note from Swagger**: Time is always stored in **UTC**. Clients must send `fromUtc` and `toUtc` in UTC epoch milliseconds (`number`).
 
 ### `POST /api/analytics/footfall`
+
 - **Summary**: Count total number of entries during a period (NOT unique visitors)
 - **Request Body** (`required: ["siteId", "fromUtc", "toUtc"]`):
   ```json
@@ -90,6 +94,7 @@
   ```
 
 ### `POST /api/analytics/dwell`
+
 - **Summary**: Get average dwell duration (minutes) for a site within a period
 - **Request Body** (`required: ["siteId", "fromUtc", "toUtc"]`):
   ```json
@@ -107,16 +112,39 @@
   ```
 
 ### `POST /api/analytics/occupancy`
+
 - **Summary**: Get hourly occupancy analytics for a site
 - **Request Body**: `{ "siteId": "string", "fromUtc": 0, "toUtc": 0 }`
-- **Response `200`**: *"Occupancy buckets for the given time range"* — **Exact response schema is UNSPECIFIED in Swagger.**
+- **Response `200`** _(Verified against live server)_:
+  ```json
+  {
+    "siteId": "string",
+    "fromUtc": 0,
+    "toUtc": 0,
+    "timezone": "Asia/Dubai",
+    "buckets": [{ "utc": 0, "local": "15/12/2026 14:00:00", "avg": 0 }]
+  }
+  ```
 
 ### `POST /api/analytics/demographics`
+
 - **Summary**: Get hourly gender demographics analytics for a site
 - **Request Body**: `{ "siteId": "string", "fromUtc": 0, "toUtc": 0 }`
-- **Response `200`**: *"Male/Female counts for each hour bucket"* — **Exact response schema is UNSPECIFIED in Swagger.**
+- **Response `200`** _(Verified against live server; `male`/`female` are hourly averages and may be decimals)_:
+  ```json
+  {
+    "siteId": "string",
+    "fromUtc": 0,
+    "toUtc": 0,
+    "timezone": "Asia/Dubai",
+    "buckets": [
+      { "utc": 0, "local": "15/12/2026 14:00:00", "male": 48.4, "female": 46.4 }
+    ]
+  }
+  ```
 
 ### `POST /api/analytics/entry-exit`
+
 - **Summary**: Get combined entry–exit session history for a site (paginated)
 - **Request Body**:
   ```json
@@ -159,13 +187,13 @@
 
 ## 5. Health, Simulation & User Endpoints
 
-| Method | Path | Auth | Purpose |
-| --- | --- | --- | --- |
-| `GET` | `/api/health` | Swagger: Public / Live: `401` | Health check |
-| `GET` | `/api/health/secure` | Bearer JWT | Secured health check (`200` / `401`) |
-| `GET` | `/api/sim/start` | Bearer JWT | Start 1000-user occupancy simulation (`200`, `401`, `409`) |
-| `GET` | `/api/sim/stop` | Bearer JWT | Stop occupancy simulation (`200`, `401`, `409`) |
-| `POST` | `/api/user/create` | Bearer JWT (Admin role) | Create user `{ name, email }` (`201`, `400`, `403`, `500`) |
+| Method | Path                 | Auth                          | Purpose                                                    |
+| ------ | -------------------- | ----------------------------- | ---------------------------------------------------------- |
+| `GET`  | `/api/health`        | Swagger: Public / Live: `401` | Health check                                               |
+| `GET`  | `/api/health/secure` | Bearer JWT                    | Secured health check (`200` / `401`)                       |
+| `GET`  | `/api/sim/start`     | Bearer JWT                    | Start 1000-user occupancy simulation (`200`, `401`, `409`) |
+| `GET`  | `/api/sim/stop`      | Bearer JWT                    | Stop occupancy simulation (`200`, `401`, `409`)            |
+| `POST` | `/api/user/create`   | Bearer JWT (Admin role)       | Create user `{ name, email }` (`201`, `400`, `403`, `500`) |
 
 ---
 
@@ -174,7 +202,7 @@
 - **Verified Server Origin**: `https://hiring-dev.internal.kloudspot.com` (note: assessment §6 screenshot shows `http://localhost:4000` for local dev).
 - **Verified Path**: `/socket.io/` (default Socket.IO v4 path, confirmed via EIO=4 probe).
 - **Verified Transports**: `["websocket"]` (Engine.IO handshake confirms `upgrades: ["websocket"]`).
-- **Namespace**: Default `/` *(no custom namespace documented; unverified if site-scoped rooms exist)*.
+- **Namespace**: Default `/` _(no custom namespace documented; unverified if site-scoped rooms exist)_.
 - **Authentication**: **UNVERIFIED** — Swagger does not document whether `socket.io` requires `auth: { token }` or query params on handshake.
 - **Verified Event Names** (Assessment §6):
   1. `alert`: Triggered on entry/exit in a zone/site; carries action type (`entry`/`exit`), affected zone, site, and severity level. **Exact JSON field names are UNSPECIFIED.**

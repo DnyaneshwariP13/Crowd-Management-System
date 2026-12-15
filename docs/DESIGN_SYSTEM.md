@@ -1,58 +1,45 @@
-# Design System & UI Guidelines
+# CrowdSense Design System & UI Guidelines
 
-> **Blocker Note**: The Figma `UI Prototype` hyperlink inside `crowd-management-problem-statement-1 (1).docx` could not be extracted from the rendered page images. Exact brand colors, spacing, and typography from Figma must be reconciled once the Figma link is provided. Until then, this document defines a clean, accessible, enterprise-grade baseline using **Tailwind CSS + shadcn/ui + Apache ECharts**.
+> **Blocker Note**: The Figma `UI Prototype` hyperlink inside `crowd-management-problem-statement-1 (1).docx` could not be extracted from the rendered page images (`BLOCKER-01`). This design system implements a cohesive, enterprise SaaS visual identity for **CrowdSense — Crowd Management System** using **Tailwind CSS + shadcn/ui + Apache ECharts**.
 
-## 1. Visual Language & Theme
+## 1. Brand Identity
 
-- **Aesthetic**: Clean operational analytics dashboard (high-clarity light mode default, with optional dark mode support via Tailwind CSS variables).
-- **Typography**:
-  - Primary UI font: `Inter`, system-ui, sans-serif.
-  - Numeric/tabular data (KPIs, timestamps, dwell minutes): `font-variant-numeric: tabular-nums` so numbers align cleanly in tables and live counters.
-- **Semantic Color Tokens** (CSS variables mapped in Tailwind):
-  - `background` / `card` / `border`: Neutral slate/gray surfaces for low cognitive load.
-  - `primary`: Deep operational blue/indigo for primary actions and active navigation.
-  - `success` (emerald): Normal occupancy / positive trend / active entry.
-  - `warning` (amber): Elevated occupancy / medium severity alert.
-  - `destructive` (rose/red): High severity alert / error states / inline login failure.
+- **Product Name**: `CrowdSense` (displayed prominently in the sidebar and login brand panel)
+- **Application Title**: `Crowd Management System` (displayed in the top navigation bar and browser `<title>`)
+- **Tagline**: `Real-time crowd intelligence.`
+- **Logo & Favicon**: Custom connected-people intelligence SVG mark (`src/components/common/CrowdSenseLogo.tsx` and `public/favicon.svg`).
 
 ---
 
-## 2. Layout & Navigation Structure
+## 2. Color Tokens (`src/styles/globals.css`)
 
-- **Login Page (`/login`)**:
-  - Centered card (`max-w-md`) with product branding and heading: *"Welcome to the Crowd Management System"*.
-  - Email input, Password input with visibility toggle, inline error alert, and submit button with loading spinner.
-- **Authenticated Shell (`DashboardLayout`)**:
-  - **Left Sidebar**: Navigation links (`Overview Dashboard`, `Crowd Entries`), collapsible on smaller viewports.
-  - **Top Bar**: Active **Site Selector** (`GET /api/sites`), **Date/Time Range** selector (UTC-converted), live **Socket.IO connection indicator**, **Alerts Bell/Drawer**, and **Logout** action.
-  - **Main Content Area**: Responsive grid (`max-w-7xl` or fluid `1280px–1920px+`).
+### Light Theme
 
----
+- `--primary`: `#2563EB` (`--primary-hover`: `#1D4ED8`)
+- `--sidebar-bg`: `#101C30`, `--sidebar-surface`: `#1E293B`
+- `--background`: `#F8FAFC`, `--card`: `#FFFFFF`
+- `--foreground`: `#0F172A`, `--muted-foreground`: `#64748B`, `--subtle`: `#94A3B8`
+- `--border`: `#E2E8F0`
+- Semantic & KPI accents: `--success` (`#16A34A`), `--warning` (`#D97706`), `--destructive` (`#DC2626`), `--teal` (`#0D9488`), `--purple` (`#7C3AED`).
 
-## 3. Component & Chart Standards
+### Dark Theme
 
-### KPI Summary Cards (`Overview Dashboard`)
-- **Live Occupancy**: Real-time count + live pulse indicator (`Socket.IO`).
-- **Today's Footfall**: Total entries + comparison indicator (when baseline data is available).
-- **Average Dwell Time**: `avgDwellMinutes` formatted cleanly (e.g., `24.5 min`) + `dwellRecords` subtitle.
-
-### Apache ECharts Theme
-- Shared theme config in `src/components/charts/echartsTheme.ts` matching Tailwind font family, muted gridlines (`#e2e8f0`), crisp tooltips (`trigger: 'axis'`), and colorblind-safe series palette:
-  - Occupancy series: Primary blue (`#2563eb`) with subtle area gradient.
-  - Demographics Male / Female: Distinct high-contrast pair (e.g., `#0ea5e9` and `#8b5cf6` or `#ec4899`).
-- Every chart must handle **loading**, **empty**, and **error** states gracefully.
-
-### Crowd Entries Table (`TanStack Table`)
-- Sticky header, zebra or subtle row hover, `tabular-nums` for `entryLocal`, `exitLocal`, and `dwellMinutes`.
-- Status badge for visitors still inside (`exitUtc === null` → `"Inside"` badge).
-- Severity badge (`high` / `medium` / `low`) with accessible text + color.
-- Server-driven pagination footer (`Page X of Y`, `totalRecords`, page size selector).
+- `--background`: `#0B1120`, `--sidebar-bg`: `#0F172A`, `--card`: `#111C2E`, `--popover`: `#1E293B`
+- `--foreground`: `#F1F5F9`, `--muted-foreground`: `#94A3B8`, `--border`: `#263449`, `--primary`: `#60A5FA`.
 
 ---
 
-## 4. Accessibility Checklist
+## 3. Typography & Spacing
 
-- All form inputs have explicit `<label>` elements and `aria-describedby` for inline errors.
-- Password visibility toggle has `aria-label="Show password"` / `"Hide password"`.
-- Keyboard focus rings (`focus-visible:ring-2`) preserved on all interactive elements.
-- Minimum contrast ratio `4.5:1` for body text and `3:1` for large text/UI components.
+- **Font**: `Inter`, `Geist`, system-ui, sans-serif (`14px` body, `tabular-nums` for KPIs, timestamps, and table numbers).
+- **Scale**: Sidebar brand `20px` semibold; Top navbar `17px` semibold; Page headings `26–28px` semibold; Section headings `16–17px` semibold; KPI values `30–34px` semibold; Table cells `13–14px`.
+- **Layout**: `248px` expanded / `72px` collapsed dark navy sidebar (`AppShell.tsx`), `64px` sticky top navbar, `12-column` responsive dashboard grid with `20–24px` (`gap-5 sm:gap-6`) section spacing and `20–24px` (`p-5 sm:p-6`) card padding.
+
+---
+
+## 4. Component & Chart Standards
+
+- **KPI Cards (`MetricCard.tsx`)**: Equal-height cards with distinct semantic accent icon containers (`blue` for Live Occupancy, `teal` for Today's Footfall, `purple` for Average Dwell Time). Never fabricate sparklines or trend percentages.
+- **Apache ECharts (`src/config/theme.ts`, `src/components/charts/chart-theme.ts`)**: Synchronized light/dark palettes (`#2563EB` Male, `#7C3AED` Female, `#0D9488` Other/Teal), dashed gridlines, HTML-escaped tooltips, `ResizeObserver`, and `dispose()` cleanup.
+- **Crowd Entries Table (`CrowdEntriesTable.tsx`)**: Visitor initials avatar, `tabular-nums`, neutral `Inside`/`Exited` status badges, `—` for omitted `gender` or missing exit times, and server-side pagination footer.
+- **Motion & Accessibility**: `150–200ms` CSS transitions, `@media (prefers-reduced-motion: reduce)`, WCAG 2.2 AA focus rings, semantic landmarks, and keyboard-accessible dialogs/menus.

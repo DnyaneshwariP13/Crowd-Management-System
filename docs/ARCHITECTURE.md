@@ -125,6 +125,7 @@ sequenceDiagram
 ## 4. TanStack Query & Real-Time Synchronization Strategy
 
 ### Query Key Taxonomy
+
 - `['sites']` — `GET /api/sites` (`staleTime: 5 min`)
 - `['analytics', 'footfall', siteId, fromUtc, toUtc]` — `POST /api/analytics/footfall`
 - `['analytics', 'dwell', siteId, fromUtc, toUtc]` — `POST /api/analytics/dwell`
@@ -133,6 +134,7 @@ sequenceDiagram
 - `['analytics', 'entry-exit', siteId, fromUtc, toUtc, pageNumber, pageSize]` — `POST /api/analytics/entry-exit` (`placeholderData: keepPreviousData`)
 
 ### Socket.IO Synchronization
+
 - `socketClient.ts` connects to `VITE_SOCKET_URL` (`https://hiring-dev.internal.kloudspot.com`) with `transports: ['websocket']` and `autoConnect: false` (connected only after login).
 - **`live_occupancy` event**: Updates a dedicated live occupancy Zustand/Query state immediately for sub-second KPI updates, and optionally triggers debounced invalidation of `['analytics', 'occupancy', siteId]` if historical buckets need refresh.
 - **`alert` event**: Appends to a bounded in-memory ring buffer (e.g., latest 50 alerts) in `useAppStore` / `features/alerts` and surfaces non-intrusive toast/badge notifications; invalidates `['analytics', 'entry-exit', siteId]` only when viewing the Entries page or on user refresh to avoid excessive API load.
