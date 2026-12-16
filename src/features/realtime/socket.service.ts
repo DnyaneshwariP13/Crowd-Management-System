@@ -49,7 +49,7 @@ class SocketService {
 
     const socket = io(env.VITE_SOCKET_URL, {
       path: env.VITE_SOCKET_PATH,
-      transports: ['websocket'],
+      transports: ['polling', 'websocket'],
       autoConnect: false,
       reconnection: true,
       reconnectionAttempts: 10,
