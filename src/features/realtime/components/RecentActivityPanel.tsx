@@ -23,9 +23,21 @@ function getSeverityTone(
   return 'neutral';
 }
 
-export function RecentActivityPanel() {
+interface RecentActivityPanelProps {
+  zoneFilter?: string | null;
+}
+
+export function RecentActivityPanel({
+  zoneFilter,
+}: RecentActivityPanelProps = {}) {
   const alerts = useSocketStore((state) => state.alerts);
   const isStale = useSocketStore((state) => state.isStale);
+
+  const visibleAlerts = zoneFilter
+    ? alerts.filter(
+        (a) => (a.zoneName ?? a.zoneId ?? 'General Area') === zoneFilter,
+      )
+    : alerts;
 
   return (
     <Card className="shadow-surface-sm">
@@ -35,13 +47,15 @@ export function RecentActivityPanel() {
             Recent Movement Activity
           </CardTitle>
           <CardDescription className="text-xs sm:text-[13px]">
-            Live entry and exit alerts from Socket.IO (bounded to 50 events).
+            {zoneFilter
+              ? `Live entry and exit alerts for ${zoneFilter}.`
+              : 'Live entry and exit alerts from Socket.IO (bounded to 50 events).'}
           </CardDescription>
         </div>
         {isStale && <StatusBadge label="Stale" tone="warning" />}
       </CardHeader>
       <CardContent className="p-5 pt-2 sm:p-6 sm:pt-2">
-        {alerts.length === 0 ? (
+        {visibleAlerts.length === 0 ? (
           <EmptyState
             title="No movement alerts yet"
             description="Real-time entry and exit alerts will appear here when emitted by the backend stream."
@@ -52,7 +66,7 @@ export function RecentActivityPanel() {
             className="divide-y rounded-xl border"
             aria-label="Recent movement alerts"
           >
-            {alerts.slice(0, 10).map((alert, idx) => {
+            {visibleAlerts.slice(0, 10).map((alert, idx) => {
               const isEntry = alert.action.toLowerCase() === 'entry';
               const isLatest = idx === 0;
               return (

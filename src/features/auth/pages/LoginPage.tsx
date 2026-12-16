@@ -14,6 +14,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
+import loginHeroImg from '@/assets/crowdsense-login-hero.jpg';
 import { CrowdSenseLogo } from '@/components/common/CrowdSenseLogo';
 import { ThemeSwitcher } from '@/components/common/ThemeSwitcher';
 import { env } from '@/config/env';
@@ -121,7 +122,7 @@ export function LoginPage() {
         <div className="relative z-10 space-y-6">
           <div className="space-y-3">
             <h2 className="text-2xl font-semibold leading-snug tracking-tight text-white">
-              Enterprise Crowd Management System
+              Welcome to the CrowdSense Crowd Management System
             </h2>
             <p className="max-w-sm text-sm leading-relaxed text-slate-300">
               Monitor live venue occupancy, footfall trends, demographic
@@ -129,26 +130,12 @@ export function LoginPage() {
             </p>
           </div>
 
-          {/* Minimal abstract analytics line visual */}
-          <div
-            className="rounded-xl border border-slate-800 bg-slate-900/70 p-4"
-            aria-hidden="true"
-          >
-            <svg viewBox="0 0 280 64" fill="none" className="h-14 w-full">
-              <path
-                d="M4 52 C 42 46, 68 20, 108 28 C 148 36, 178 12, 220 18 C 244 21, 260 10, 276 8"
-                stroke="#60A5FA"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-              />
-              <path
-                d="M4 56 C 48 52, 82 40, 124 44 C 166 48, 196 30, 240 34 C 258 36, 268 30, 276 28"
-                stroke="#0D9488"
-                strokeWidth="1.8"
-                strokeLinecap="round"
-                strokeDasharray="4 4"
-              />
-            </svg>
+          <div className="overflow-hidden rounded-xl border border-slate-700/70 bg-slate-900/60 shadow-lg">
+            <img
+              src={loginHeroImg}
+              alt="CrowdSense spatial venue analytics and crowd flow visualization"
+              className="aspect-video w-full object-cover"
+            />
           </div>
         </div>
 

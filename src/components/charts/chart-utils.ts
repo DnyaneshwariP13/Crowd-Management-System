@@ -3,6 +3,7 @@ import type {
   DemographicSlice,
   DemographicTrendPoint,
   DwellBucketItem,
+  InsideZoneCountItem,
   MovementFlowItem,
   TimeSeriesPoint,
   ZoneOccupancyItem,
@@ -108,7 +109,11 @@ export function buildOccupancyChartOption(params: {
   const labels = sorted.map((p) =>
     formatChartTimestamp(p.timestampUtc, timezone, includeDate),
   );
-  const values = sorted.map((p) => p.value);
+  const values = sorted.map((p) =>
+    typeof p.value === 'number' && Number.isFinite(p.value)
+      ? Math.round(p.value)
+      : null,
+  );
 
   // Derive latest valid index for live point highlight (never fabricated)
   let latestValidIdx = -1;
@@ -132,10 +137,10 @@ export function buildOccupancyChartOption(params: {
   ];
 
   if (isLive && latestValidIdx >= 0) {
-    const latestPoint = sorted[latestValidIdx]!;
+    const latestVal = values[latestValidIdx];
     markPointData.push({
       name: 'Live',
-      coord: [latestValidIdx, latestPoint.value],
+      coord: [latestValidIdx, latestVal],
       symbol: 'circle',
       symbolSize: 10,
       itemStyle: {
@@ -176,7 +181,7 @@ export function buildOccupancyChartOption(params: {
         const label = escapeHtml(String(first.axisValueLabel ?? ''));
         const val =
           typeof first.value === 'number'
-            ? `${first.value.toLocaleString()} people`
+            ? `${formatWholeCount(first.value)} people`
             : 'No data';
         return `<div style="font-weight:600;margin-bottom:4px;">${label}</div><div>Occupancy: <strong>${escapeHtml(val)}</strong></div>`;
       },
@@ -501,7 +506,12 @@ export function buildDemographicsTrendOption(params: {
         width: 2.25,
         type: getDemographicLineType(category),
       },
-      data: sorted.map((point) => point.values[category] ?? null),
+      data: sorted.map((point) => {
+        const v = point.values[category];
+        return typeof v === 'number' && Number.isFinite(v)
+          ? Math.round(v)
+          : null;
+      }),
     })),
   };
 }
@@ -921,5 +931,316 @@ export function buildDemographicsShareOption(params: {
         data: percentByPoint.map((p) => p[category] ?? null),
       };
     }),
+  };
+}
+
+export function buildCrowdLevelGaugeOption(params: {
+  current: number;
+  peak: number;
+  theme: ResolvedTheme;
+  reducedMotion?: boolean;
+}): AppChartOption {
+  const { current, peak, theme, reducedMotion = false } = params;
+  const palette = getChartTheme(theme);
+  const maxScale = Math.max(peak, current, 10);
+
+  return {
+    animation: !reducedMotion,
+    animationDuration: reducedMotion ? 0 : 350,
+    tooltip: {
+      trigger: 'item',
+      backgroundColor: palette.tooltipBg,
+      borderColor: palette.tooltipBorder,
+      borderWidth: 1,
+      textStyle: { color: palette.tooltipText, fontSize: 12 },
+      formatter: () =>
+        `<div><strong>Current Occupancy:</strong> ${formatWholeCount(current)}</div>` +
+        `<div><strong>Today's Peak:</strong> ${formatWholeCount(peak)}</div>`,
+    },
+    series: [
+      {
+        name: 'Current Crowd',
+        type: 'gauge',
+        startAngle: 200,
+        endAngle: -20,
+        min: 0,
+        max: maxScale,
+        splitNumber: 4,
+        radius: '92%',
+        center: ['50%', '62%'],
+        progress: {
+          show: true,
+          roundCap: true,
+          width: 14,
+          itemStyle: { color: palette.series[0] },
+        },
+        pointer: {
+          show: true,
+          length: '55%',
+          width: 4,
+          itemStyle: { color: palette.series[0] },
+        },
+        axisLine: {
+          roundCap: true,
+          lineStyle: {
+            width: 14,
+            color: [
+              [0.5, '#16A34A'],
+              [0.8, '#D97706'],
+              [1, '#DC2626'],
+            ],
+            opacity: 0.22,
+          },
+        },
+        axisTick: { show: false },
+        splitLine: {
+          length: 8,
+          lineStyle: { width: 1.5, color: palette.gridLine },
+        },
+        axisLabel: {
+          distance: 18,
+          color: palette.axisLabel,
+          fontSize: 11,
+          formatter: (v: number) => formatWholeCount(v),
+        },
+        title: {
+          offsetCenter: [0, '26%'],
+          fontSize: 12,
+          color: palette.axisLabel,
+        },
+        detail: {
+          valueAnimation: !reducedMotion,
+          offsetCenter: [0, '4%'],
+          fontSize: 28,
+          fontWeight: 700,
+          color: palette.tooltipText,
+          formatter: (val: number) => formatWholeCount(val),
+        },
+        data: [{ value: current, name: `of ${formatWholeCount(peak)} peak` }],
+      },
+    ],
+  };
+}
+
+export function buildTodayVsYesterdayOption(params: {
+  todayPoints: readonly TimeSeriesPoint[];
+  yesterdayPoints: readonly TimeSeriesPoint[];
+  timezone?: string;
+  theme: ResolvedTheme;
+  reducedMotion?: boolean;
+}): AppChartOption {
+  const {
+    todayPoints,
+    yesterdayPoints,
+    timezone = 'UTC',
+    theme,
+    reducedMotion = false,
+  } = params;
+  const palette = getChartTheme(theme);
+
+  const hourFormatter = (utc: number) => {
+    try {
+      return new Intl.DateTimeFormat('en-US', {
+        timeZone: timezone,
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+      }).format(new Date(utc));
+    } catch {
+      return new Intl.DateTimeFormat('en-US', {
+        timeZone: 'UTC',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+      }).format(new Date(utc));
+    }
+  };
+
+  const todayMap = new Map<string, number | null>();
+  for (const p of normalizeTimeSeriesPoints(todayPoints)) {
+    todayMap.set(
+      hourFormatter(p.timestampUtc),
+      typeof p.value === 'number' && Number.isFinite(p.value)
+        ? Math.round(p.value)
+        : null,
+    );
+  }
+
+  const yesterdayMap = new Map<string, number | null>();
+  for (const p of normalizeTimeSeriesPoints(yesterdayPoints)) {
+    yesterdayMap.set(
+      hourFormatter(p.timestampUtc),
+      typeof p.value === 'number' && Number.isFinite(p.value)
+        ? Math.round(p.value)
+        : null,
+    );
+  }
+
+  const allHours = Array.from(
+    new Set([...todayMap.keys(), ...yesterdayMap.keys()]),
+  ).sort();
+
+  return {
+    animation: !reducedMotion,
+    animationDuration: reducedMotion ? 0 : 280,
+    tooltip: {
+      trigger: 'axis',
+      axisPointer: {
+        type: 'cross',
+        lineStyle: { color: palette.axisLabel, type: 'dashed' },
+      },
+      backgroundColor: palette.tooltipBg,
+      borderColor: palette.tooltipBorder,
+      borderWidth: 1,
+      padding: [10, 14],
+      textStyle: { color: palette.tooltipText, fontSize: 12 },
+      formatter: (rawParams: unknown) => {
+        const list = Array.isArray(rawParams) ? rawParams : [rawParams];
+        if (list.length === 0) return '';
+        const first = list[0] as { axisValueLabel?: string };
+        const rows = list.map((entry) => {
+          const item = entry as {
+            seriesName?: string;
+            value?: number | null;
+            marker?: string;
+          };
+          const val =
+            typeof item.value === 'number' && Number.isFinite(item.value)
+              ? formatWholeCount(item.value)
+              : 'No data';
+          return `<div style="display:flex;align-items:center;justify-content:space-between;gap:14px;margin-top:3px"><span>${item.marker ?? ''}${escapeHtml(item.seriesName ?? '')}</span><strong>${val}</strong></div>`;
+        });
+        return `<div style="font-weight:600;margin-bottom:4px">${escapeHtml(String(first.axisValueLabel ?? ''))}</div>${rows.join('')}`;
+      },
+    },
+    legend: {
+      top: 0,
+      right: 8,
+      itemWidth: 14,
+      itemHeight: 8,
+      textStyle: { color: palette.axisLabel, fontSize: 12 },
+    },
+    grid: {
+      left: 58,
+      right: 20,
+      top: 40,
+      bottom: 44,
+      containLabel: true,
+    },
+    xAxis: {
+      type: 'category',
+      name: 'Hour of Day',
+      nameLocation: 'middle',
+      nameGap: 28,
+      nameTextStyle: {
+        color: palette.axisLabel,
+        fontSize: 12,
+        fontWeight: 500,
+      },
+      boundaryGap: false,
+      data: allHours,
+      axisLabel: { color: palette.axisLabel, fontSize: 11 },
+      axisLine: { lineStyle: { color: palette.gridLine } },
+    },
+    yAxis: {
+      type: 'value',
+      name: 'Occupancy (People)',
+      nameLocation: 'middle',
+      nameGap: 44,
+      nameTextStyle: {
+        color: palette.axisLabel,
+        fontSize: 12,
+        fontWeight: 500,
+      },
+      minInterval: 1,
+      axisLabel: { color: palette.axisLabel, fontSize: 11 },
+      splitLine: { lineStyle: { color: palette.gridLine, type: 'dashed' } },
+    },
+    series: [
+      {
+        name: 'Today',
+        type: 'line',
+        smooth: false,
+        connectNulls: false,
+        showSymbol: allHours.length <= 24,
+        symbolSize: 5,
+        itemStyle: { color: palette.series[0] },
+        lineStyle: { width: 2.5, type: 'solid' },
+        data: allHours.map((h) => todayMap.get(h) ?? null),
+      },
+      {
+        name: 'Yesterday',
+        type: 'line',
+        smooth: false,
+        connectNulls: false,
+        showSymbol: false,
+        itemStyle: { color: palette.series[1] },
+        lineStyle: { width: 2, type: 'dashed' },
+        data: allHours.map((h) => yesterdayMap.get(h) ?? null),
+      },
+    ],
+  };
+}
+
+export function buildInsideByZoneOption(params: {
+  items: readonly InsideZoneCountItem[];
+  theme: ResolvedTheme;
+  reducedMotion?: boolean;
+}): AppChartOption {
+  const { items, theme, reducedMotion = false } = params;
+  const palette = getChartTheme(theme);
+  const sorted = [...items].sort((a, b) => a.count - b.count);
+
+  return {
+    animation: !reducedMotion,
+    animationDuration: reducedMotion ? 0 : 280,
+    tooltip: {
+      trigger: 'axis',
+      axisPointer: { type: 'shadow' },
+      backgroundColor: palette.tooltipBg,
+      borderColor: palette.tooltipBorder,
+      borderWidth: 1,
+      padding: [10, 14],
+      textStyle: { color: palette.tooltipText, fontSize: 12 },
+    },
+    grid: {
+      left: 14,
+      right: 24,
+      top: 12,
+      bottom: 36,
+      containLabel: true,
+    },
+    xAxis: {
+      type: 'value',
+      name: 'Visitors Inside',
+      nameLocation: 'middle',
+      nameGap: 22,
+      nameTextStyle: {
+        color: palette.axisLabel,
+        fontSize: 11,
+        fontWeight: 500,
+      },
+      minInterval: 1,
+      axisLabel: { color: palette.axisLabel, fontSize: 11 },
+      splitLine: { lineStyle: { color: palette.gridLine, type: 'dashed' } },
+    },
+    yAxis: {
+      type: 'category',
+      data: sorted.map((i) => i.zoneName),
+      axisLabel: { color: palette.axisLabel, fontSize: 11 },
+      axisLine: { lineStyle: { color: palette.gridLine } },
+    },
+    series: [
+      {
+        name: 'Visitors Inside',
+        type: 'bar',
+        barMaxWidth: 22,
+        itemStyle: {
+          color: '#0D9488',
+          borderRadius: [0, 6, 6, 0],
+        },
+        data: sorted.map((i) => i.count),
+      },
+    ],
   };
 }

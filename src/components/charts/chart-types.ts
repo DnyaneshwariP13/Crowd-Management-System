@@ -37,6 +37,11 @@ export interface MovementFlowItem {
   exits: number;
 }
 
+export interface InsideZoneCountItem {
+  zoneName: string;
+  count: number;
+}
+
 export interface BaseChartHandle {
   resetZoom: () => void;
   exportPng: (filename?: string) => void;

@@ -6,12 +6,15 @@ import { ChartContainer } from '@/components/charts/ChartContainer';
 import type { BaseChartHandle } from '@/components/charts/chart-types';
 import { echarts } from '@/components/charts/echarts';
 import {
+  buildCrowdLevelGaugeOption,
   buildDemographicsDonutOption,
   buildDemographicsShareOption,
   buildDemographicsTrendOption,
   buildDwellDistributionOption,
+  buildInsideByZoneOption,
   buildMovementFlowOption,
   buildOccupancyChartOption,
+  buildTodayVsYesterdayOption,
   buildZoneOccupancyOption,
   escapeHtml,
   normalizeTimeSeriesPoints,
@@ -268,6 +271,59 @@ describe('chart-utils', () => {
     expect(series[0]?.stack).toBe('share');
     expect(series[0]?.data).toEqual([30, null]);
     expect(series[1]?.data).toEqual([70, null]);
+  });
+
+  it('builds crowd level gauge option relative to peak occupancy', () => {
+    const option = buildCrowdLevelGaugeOption({
+      current: 42,
+      peak: 100,
+      theme: 'light',
+    }) as Record<string, unknown>;
+
+    const series = option.series as Array<{
+      type: string;
+      max: number;
+      data: Array<{ value: number; name: string }>;
+    }>;
+    expect(series[0]?.type).toBe('gauge');
+    expect(series[0]?.max).toBe(100);
+    expect(series[0]?.data[0]?.value).toBe(42);
+  });
+
+  it('builds today vs yesterday hourly comparison option', () => {
+    const option = buildTodayVsYesterdayOption({
+      todayPoints: [{ timestampUtc: Date.UTC(2026, 11, 16, 10, 0), value: 55 }],
+      yesterdayPoints: [
+        { timestampUtc: Date.UTC(2026, 11, 15, 10, 0), value: 40 },
+      ],
+      timezone: 'UTC',
+      theme: 'light',
+    }) as Record<string, unknown>;
+
+    const series = option.series as Array<{
+      name: string;
+      data: Array<number | null>;
+    }>;
+    expect(series.map((s) => s.name)).toEqual(['Today', 'Yesterday']);
+    expect(series[0]?.data).toEqual([55]);
+    expect(series[1]?.data).toEqual([40]);
+  });
+
+  it('builds inside-by-zone horizontal bar option sorted by visitor count', () => {
+    const option = buildInsideByZoneOption({
+      items: [
+        { zoneName: 'Atrium', count: 4 },
+        { zoneName: 'VIP Lounge', count: 9 },
+      ],
+      theme: 'dark',
+    }) as Record<string, unknown>;
+
+    expect((option.yAxis as { data: string[] }).data).toEqual([
+      'Atrium',
+      'VIP Lounge',
+    ]);
+    const series = option.series as Array<{ data: number[] }>;
+    expect(series[0]?.data).toEqual([4, 9]);
   });
 });
 

@@ -97,7 +97,7 @@ describe('Phase 6: Overview Dashboard integration (MSW)', () => {
     await waitFor(() => {
       expect(screen.getByText('22.5 min')).toBeInTheDocument();
     });
-    expect(screen.getByText('18 dwell records')).toBeInTheDocument();
+    expect(screen.getByText(/18 dwell records/i)).toBeInTheDocument();
     expect(screen.getByText('0')).toBeInTheDocument();
     expect(screen.getByText('Awaiting live stream')).toBeInTheDocument();
     expect(

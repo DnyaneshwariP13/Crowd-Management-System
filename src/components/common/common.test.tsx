@@ -39,6 +39,15 @@ describe('Phase 3 shared components', () => {
 
     rerender(<MetricCard title="Live Occupancy" loading />);
     expect(screen.queryByText('Awaiting')).not.toBeInTheDocument();
+
+    const { container } = render(
+      <MetricCard
+        title="Live Occupancy"
+        value="42"
+        sparklineValues={[10, 25, 42]}
+      />,
+    );
+    expect(container.querySelector('polyline')).toBeInTheDocument();
   });
 
   it('renders EmptyState, ErrorState with retry, StatusBadge, and TableSkeleton', () => {

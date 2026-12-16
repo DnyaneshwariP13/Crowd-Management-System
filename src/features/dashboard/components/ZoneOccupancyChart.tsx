@@ -6,6 +6,7 @@ import type {
   BaseChartHandle,
   ZoneOccupancyItem,
 } from '@/components/charts/chart-types';
+import type { CrowdEntryRowViewModel } from '@/features/crowd-entries/adapters/entryExitAdapter';
 import { useSocketStore } from '@/features/realtime/socket.store';
 import type { SiteZone } from '@/features/sites/schemas/siteSchema';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
@@ -14,12 +15,20 @@ import { useTheme } from '@/hooks/useTheme';
 interface ZoneOccupancyChartProps {
   siteId: string | null;
   zones?: readonly SiteZone[];
+  records?: readonly CrowdEntryRowViewModel[];
+  loading?: boolean;
+  lastUpdated?: number | null;
+  onZoneSelect?: (zoneName: string) => void;
   className?: string;
 }
 
 export function ZoneOccupancyChart({
   siteId,
   zones = [],
+  records = [],
+  loading = false,
+  lastUpdated,
+  onZoneSelect,
   className,
 }: ZoneOccupancyChartProps) {
   const { resolvedTheme } = useTheme();
@@ -31,15 +40,16 @@ export function ZoneOccupancyChart({
   const isStale = useSocketStore((s) => s.isStale);
   const status = useSocketStore((s) => s.status);
 
-  const items = useMemo<ZoneOccupancyItem[]>(() => {
+  const { items, hasLiveZoneStream } = useMemo(() => {
     const zoneMetaMap = new Map(zones.map((z) => [z.zoneId, z]));
+    const zoneNameMap = new Map(zones.map((z) => [z.name, z]));
     const attentionSet = new Set(
       Object.values(attentionZones)
         .filter((a) => !siteId || !a.siteId || a.siteId === siteId)
         .map((a) => a.zoneId ?? a.zoneName ?? a.zoneKey),
     );
 
-    return Object.values(liveOccupancyByZone)
+    const liveItems: ZoneOccupancyItem[] = Object.values(liveOccupancyByZone)
       .filter((snap) => !siteId || snap.siteId === siteId)
       .map((snap) => {
         const meta = zoneMetaMap.get(snap.zoneId);
@@ -50,12 +60,38 @@ export function ZoneOccupancyChart({
         return {
           zoneId: snap.zoneId,
           zoneName,
-          occupancy: snap.occupancy,
+          occupancy: Math.round(snap.occupancy),
           hasAlert: attentionSet.has(snap.zoneId) || attentionSet.has(zoneName),
           securityLevel: meta?.securityLevel,
         };
       });
-  }, [liveOccupancyByZone, attentionZones, zones, siteId]);
+
+    if (liveItems.length > 0) {
+      return { items: liveItems, hasLiveZoneStream: true };
+    }
+
+    // Seed from active inside visitors in entry-exit records when live zone stream has not emitted yet
+    const byZone = new Map<string, ZoneOccupancyItem>();
+    for (const record of records) {
+      if (!record.isInside) continue;
+      const zoneName = record.zoneName || 'Unknown Zone';
+      const meta = zoneMetaMap.get(record.zoneId) ?? zoneNameMap.get(zoneName);
+      const existing = byZone.get(zoneName) ?? {
+        zoneId: record.zoneId || zoneName,
+        zoneName,
+        occupancy: 0,
+        hasAlert: attentionSet.has(record.zoneId) || attentionSet.has(zoneName),
+        securityLevel: meta?.securityLevel,
+      };
+      existing.occupancy += 1;
+      byZone.set(zoneName, existing);
+    }
+
+    return {
+      items: Array.from(byZone.values()),
+      hasLiveZoneStream: false,
+    };
+  }, [liveOccupancyByZone, attentionZones, zones, records, siteId]);
 
   const hasData = items.length > 0;
 
@@ -72,8 +108,13 @@ export function ZoneOccupancyChart({
   return (
     <ChartContainer
       title="Zone Occupancy Breakdown"
-      description="Live occupancy across zones and floors (amber bars indicate active alerts)."
-      isLive={status === 'live' && hasData && !isStale}
+      description={
+        hasLiveZoneStream
+          ? 'Live occupancy across zones and floors (amber bars indicate active alerts).'
+          : 'Active inside visitors per zone from recent entry–exit records (updates live on zone stream).'
+      }
+      isLive={status === 'live' && hasLiveZoneStream && !isStale}
+      lastUpdated={lastUpdated}
       hasInteractiveData={hasData}
       onDownloadPng={() =>
         chartRef.current?.exportPng('crowdsense-zone-occupancy.png')
@@ -92,10 +133,12 @@ export function ZoneOccupancyChart({
         ref={chartRef}
         option={option}
         theme={resolvedTheme}
-        empty={!hasData}
-        emptyMessage="Waiting for zone-level live_occupancy stream events."
+        loading={loading && !hasLiveZoneStream}
+        empty={!loading && !hasData}
+        emptyMessage="No active zone occupancy or inside-visitor records available."
+        onDataClick={onZoneSelect}
         ariaLabel="Zone occupancy breakdown bar chart"
-        description="Horizontal bar chart comparing real-time occupancy across venue zones and floors."
+        description="Horizontal bar chart comparing occupancy across venue zones and floors."
       />
     </ChartContainer>
   );

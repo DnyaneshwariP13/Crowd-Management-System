@@ -21,7 +21,27 @@ interface MetricCardProps {
   badge?: ReactNode;
   loading?: boolean;
   emptyLabel?: string;
+  sparklineValues?: readonly number[];
   className?: string;
+}
+
+const SPARKLINE_STROKE: Record<MetricAccent, string> = {
+  blue: 'stroke-blue-600 dark:stroke-blue-400',
+  teal: 'stroke-teal-600 dark:stroke-teal-400',
+  purple: 'stroke-purple-600 dark:stroke-purple-400',
+};
+
+function buildSparklinePoints(values: readonly number[]): string {
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const span = max - min || 1;
+  return values
+    .map((val, idx) => {
+      const x = (idx / (values.length - 1)) * 100;
+      const y = 22 - ((val - min) / span) * 18;
+      return `${x.toFixed(1)},${y.toFixed(1)}`;
+    })
+    .join(' ');
 }
 
 export function MetricCard({
@@ -33,9 +53,12 @@ export function MetricCard({
   badge,
   loading = false,
   emptyLabel = 'No data available',
+  sparklineValues,
   className,
 }: MetricCardProps) {
   const hasValue = value !== undefined && value !== null && value !== '';
+  const hasSparkline =
+    Array.isArray(sparklineValues) && sparklineValues.length >= 2;
 
   return (
     <Card
@@ -83,6 +106,23 @@ export function MetricCard({
             </div>
             {subtitle && (
               <p className="text-xs text-muted-foreground">{subtitle}</p>
+            )}
+            {hasSparkline && (
+              <svg
+                viewBox="0 0 100 24"
+                preserveAspectRatio="none"
+                className="mt-1 h-6 w-full overflow-visible"
+                aria-hidden="true"
+              >
+                <polyline
+                  fill="none"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  className={SPARKLINE_STROKE[accent]}
+                  points={buildSparklinePoints(sparklineValues)}
+                />
+              </svg>
             )}
           </div>
         )}

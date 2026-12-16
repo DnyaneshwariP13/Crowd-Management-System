@@ -90,6 +90,9 @@ describe('App foundation and protected routing', () => {
     expect(
       screen.getByRole('dialog', { name: /movement alerts/i }),
     ).toBeInTheDocument();
+    expect(
+      screen.getByRole('group', { name: /filter movement alerts/i }),
+    ).toBeInTheDocument();
 
     fireEvent.click(
       screen.getByRole('button', { name: /close alerts panel/i }),

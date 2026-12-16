@@ -1,5 +1,15 @@
-import { useEffect, useMemo } from 'react';
-import { Activity, Clock, MapPin, RefreshCw, Users } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { format } from 'date-fns';
+import {
+  Activity,
+  Calendar,
+  Clock,
+  MapPin,
+  RefreshCw,
+  Timer,
+  Users,
+  X,
+} from 'lucide-react';
 import { PageHeader } from '@/components/common/PageHeader';
 import { MetricCard } from '@/components/common/MetricCard';
 import { ErrorState } from '@/components/common/ErrorState';
@@ -11,12 +21,14 @@ import {
   adaptDemographicsData,
   adaptOccupancySeries,
 } from '@/features/dashboard/adapters/analyticsAdapter';
+import { CrowdLevelGaugeChart } from '@/features/dashboard/components/CrowdLevelGaugeChart';
 import { DemographicsDonutChart } from '@/features/dashboard/components/DemographicsDonutChart';
-import { DemographicsShareChart } from '@/features/dashboard/components/DemographicsShareChart';
 import { DemographicsTrendChart } from '@/features/dashboard/components/DemographicsTrendChart';
 import { DwellDistributionChart } from '@/features/dashboard/components/DwellDistributionChart';
+import { InsideVisitorsCard } from '@/features/dashboard/components/InsideVisitorsCard';
 import { MovementFlowChart } from '@/features/dashboard/components/MovementFlowChart';
 import { OccupancyChart } from '@/features/dashboard/components/OccupancyChart';
+import { TodayVsYesterdayChart } from '@/features/dashboard/components/TodayVsYesterdayChart';
 import { ZoneOccupancyChart } from '@/features/dashboard/components/ZoneOccupancyChart';
 import { useCrowdEntries } from '@/features/crowd-entries/hooks/useCrowdEntries';
 import { useDemographics } from '@/features/dashboard/hooks/useDemographics';
@@ -24,16 +36,26 @@ import { useDwellTime } from '@/features/dashboard/hooks/useDwellTime';
 import { useFootfall } from '@/features/dashboard/hooks/useFootfall';
 import { useOccupancy } from '@/features/dashboard/hooks/useOccupancy';
 import { RecentActivityPanel } from '@/features/realtime/components/RecentActivityPanel';
-import { ZonePresencePanel } from '@/features/realtime/components/ZonePresencePanel';
 import { useSocketStore } from '@/features/realtime/socket.store';
 import { useSites } from '@/features/sites/hooks/useSites';
 import { normalizeApiError } from '@/lib/apiError';
-import { useDashboardStore } from '@/stores/useDashboardStore';
+import {
+  getYesterdayUtcRange,
+  useDashboardStore,
+  type DateRangePreset,
+} from '@/stores/useDashboardStore';
 
 export function DashboardPage() {
+  const [autoRefresh, setAutoRefresh] = useState(false);
+  const [selectedZoneFilter, setSelectedZoneFilter] = useState<string | null>(
+    null,
+  );
+
   const selectedSiteId = useDashboardStore((s) => s.selectedSiteId);
+  const datePreset = useDashboardStore((s) => s.datePreset);
   const dateRange = useDashboardStore((s) => s.dateRange);
   const setSelectedSiteId = useDashboardStore((s) => s.setSelectedSiteId);
+  const setDatePreset = useDashboardStore((s) => s.setDatePreset);
   const refreshDateRange = useDashboardStore((s) => s.refreshDateRange);
 
   const sitesQuery = useSites();
@@ -67,6 +89,16 @@ export function DashboardPage() {
   const realtimeStatus = useSocketStore((s) => s.status);
   const isRealtimeStale = useSocketStore((s) => s.isStale);
 
+  const yesterdayParams = useMemo(() => {
+    if (!selectedSiteId) return null;
+    const yesterday = getYesterdayUtcRange(dateRange.toUtc);
+    return {
+      siteId: selectedSiteId,
+      fromUtc: yesterday.fromUtc,
+      toUtc: yesterday.toUtc,
+    };
+  }, [selectedSiteId, dateRange.toUtc]);
+
   const entryExitParams = useMemo(
     () =>
       queryParams
@@ -86,14 +118,34 @@ export function DashboardPage() {
   const demographicsQuery = useDemographics(queryParams);
   const entryExitQuery = useCrowdEntries(entryExitParams);
 
+  // Yesterday same-time-of-day queries for comparison
+  const yesterdayFootfallQuery = useFootfall(yesterdayParams);
+  const yesterdayDwellQuery = useDwellTime(yesterdayParams);
+  const yesterdayOccupancyQuery = useOccupancy(yesterdayParams);
+
   const occupancyVm = useMemo(
     () => adaptOccupancySeries(occupancyQuery.data?.raw),
     [occupancyQuery.data],
   );
 
+  const yesterdayOccupancyVm = useMemo(
+    () => adaptOccupancySeries(yesterdayOccupancyQuery.data?.raw),
+    [yesterdayOccupancyQuery.data],
+  );
+
   const demographicsVm = useMemo(
     () => adaptDemographicsData(demographicsQuery.data?.raw),
     [demographicsQuery.data],
+  );
+
+  const occupancySparkline = useMemo(
+    () =>
+      occupancyVm.points
+        .map((p) => p.value)
+        .filter(
+          (v): v is number => typeof v === 'number' && Number.isFinite(v),
+        ),
+    [occupancyVm.points],
   );
 
   const latestSync = Math.max(
@@ -104,7 +156,7 @@ export function DashboardPage() {
     entryExitQuery.dataUpdatedAt || 0,
   );
 
-  const handleRefreshAll = () => {
+  const handleRefreshAll = useCallback(() => {
     refreshDateRange();
     void sitesQuery.refetch();
     void footfallQuery.refetch();
@@ -112,7 +164,33 @@ export function DashboardPage() {
     void occupancyQuery.refetch();
     void demographicsQuery.refetch();
     void entryExitQuery.refetch();
-  };
+    void yesterdayFootfallQuery.refetch();
+    void yesterdayDwellQuery.refetch();
+    void yesterdayOccupancyQuery.refetch();
+  }, [
+    refreshDateRange,
+    sitesQuery,
+    footfallQuery,
+    dwellQuery,
+    occupancyQuery,
+    demographicsQuery,
+    entryExitQuery,
+    yesterdayFootfallQuery,
+    yesterdayDwellQuery,
+    yesterdayOccupancyQuery,
+  ]);
+
+  useEffect(() => {
+    if (!autoRefresh) return;
+    const timer = window.setInterval(() => {
+      handleRefreshAll();
+    }, 60_000);
+    return () => window.clearInterval(timer);
+  }, [autoRefresh, handleRefreshAll]);
+
+  const handleZoneSelect = useCallback((zoneName: string) => {
+    setSelectedZoneFilter((prev) => (prev === zoneName ? null : zoneName));
+  }, []);
 
   return (
     <section className="space-y-6" aria-label="Overview dashboard">
@@ -137,7 +215,10 @@ export function DashboardPage() {
                 <select
                   id="dashboard-site-select"
                   value={selectedSiteId ?? ''}
-                  onChange={(e) => setSelectedSiteId(e.target.value || null)}
+                  onChange={(e) => {
+                    setSelectedZoneFilter(null);
+                    setSelectedSiteId(e.target.value || null);
+                  }}
                   className="h-9 rounded-lg border border-input bg-card pl-8 pr-3 text-sm font-medium text-foreground shadow-surface-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   {sitesQuery.data.map((site) => (
@@ -149,7 +230,41 @@ export function DashboardPage() {
               </div>
             )}
 
+            <div className="relative flex items-center">
+              <Label htmlFor="dashboard-range-select" className="sr-only">
+                Date range
+              </Label>
+              <Calendar
+                className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-muted-foreground"
+                aria-hidden="true"
+              />
+              <select
+                id="dashboard-range-select"
+                value={datePreset}
+                onChange={(e) =>
+                  setDatePreset(e.target.value as DateRangePreset)
+                }
+                className="h-9 rounded-lg border border-input bg-card pl-8 pr-3 text-sm font-medium text-foreground shadow-surface-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <option value="today">Today (UTC)</option>
+                <option value="24h">Last 24 hours</option>
+                <option value="7d">Last 7 days</option>
+              </select>
+            </div>
+
             <LastUpdated timestamp={latestSync > 0 ? latestSync : null} />
+
+            <Button
+              type="button"
+              variant={autoRefresh ? 'default' : 'outline'}
+              size="sm"
+              aria-pressed={autoRefresh}
+              onClick={() => setAutoRefresh((prev) => !prev)}
+              className="h-9 rounded-lg"
+            >
+              <Timer className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{autoRefresh ? 'Auto: 60s' : 'Auto: Off'}</span>
+            </Button>
 
             <Button
               type="button"
@@ -164,6 +279,28 @@ export function DashboardPage() {
           </div>
         }
       />
+
+      {selectedZoneFilter && (
+        <div
+          className="flex items-center justify-between rounded-xl border border-primary/30 bg-primary/5 px-4 py-2 text-sm"
+          role="status"
+        >
+          <span className="font-medium text-foreground">
+            Filtering inside visitors &amp; activity by zone:{' '}
+            <strong>{selectedZoneFilter}</strong>
+          </span>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => setSelectedZoneFilter(null)}
+            className="h-7 px-2 text-xs"
+          >
+            <X className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
+            <span>Clear filter</span>
+          </Button>
+        </div>
+      )}
 
       {sitesQuery.isError && (
         <ErrorState
@@ -182,11 +319,17 @@ export function DashboardPage() {
             accent="blue"
             value={
               liveOccupancySnapshot
-                ? liveOccupancySnapshot.occupancy.toLocaleString()
+                ? Math.round(liveOccupancySnapshot.occupancy).toLocaleString()
                 : null
             }
             emptyLabel="Awaiting live stream"
-            subtitle="Real-time venue count (Socket.IO)"
+            subtitle={
+              liveOccupancySnapshot
+                ? `Live stream • Updated ${format(new Date(liveOccupancySnapshot.timestampUtc), 'HH:mm:ss')}`
+                : occupancyQuery.dataUpdatedAt > 0
+                  ? `Real-time venue count • Updated ${format(new Date(occupancyQuery.dataUpdatedAt), 'HH:mm:ss')}`
+                  : 'Real-time venue count (Socket.IO)'
+            }
             badge={
               liveOccupancySnapshot ? (
                 <StatusBadge
@@ -196,6 +339,7 @@ export function DashboardPage() {
               ) : undefined
             }
             icon={<Users className="h-4 w-4" />}
+            sparklineValues={occupancySparkline}
           />
         </div>
 
@@ -246,7 +390,11 @@ export function DashboardPage() {
               subtitle={
                 dwellQuery.data?.dwellRecords !== null &&
                 dwellQuery.data?.dwellRecords !== undefined
-                  ? `${dwellQuery.data.dwellRecords.toLocaleString()} dwell records`
+                  ? `${dwellQuery.data.dwellRecords.toLocaleString()} dwell records${
+                      yesterdayDwellQuery.data?.hasData
+                        ? ` • ${yesterdayDwellQuery.data.formattedAvgDwell} yesterday`
+                        : ''
+                    }`
                   : 'Average duration per visit'
               }
               icon={<Clock className="h-4 w-4" />}
@@ -272,6 +420,56 @@ export function DashboardPage() {
           }
           onRetry={() => void occupancyQuery.refetch()}
           className="lg:col-span-12"
+        />
+
+        {/* Answering: "How crowded is the venue right now?" & "Is today busier than yesterday?" */}
+        <CrowdLevelGaugeChart
+          liveOccupancy={liveOccupancySnapshot?.occupancy ?? null}
+          occupancyPoints={occupancyVm.points}
+          loading={occupancyQuery.isLoading || sitesQuery.isLoading}
+          error={
+            occupancyQuery.isError
+              ? normalizeApiError(occupancyQuery.error).message
+              : null
+          }
+          isLive={realtimeStatus === 'live'}
+          lastUpdated={
+            occupancyQuery.dataUpdatedAt > 0
+              ? occupancyQuery.dataUpdatedAt
+              : null
+          }
+          onRetry={() => void occupancyQuery.refetch()}
+          className="lg:col-span-4"
+        />
+
+        <TodayVsYesterdayChart
+          todayPoints={occupancyVm.points}
+          yesterdayPoints={yesterdayOccupancyVm.points}
+          todayFootfall={footfallQuery.data?.footfall ?? null}
+          yesterdayFootfall={yesterdayFootfallQuery.data?.footfall ?? null}
+          timezone={activeSite?.timezone ?? 'UTC'}
+          loading={
+            occupancyQuery.isLoading ||
+            yesterdayOccupancyQuery.isLoading ||
+            sitesQuery.isLoading
+          }
+          error={
+            occupancyQuery.isError
+              ? normalizeApiError(occupancyQuery.error).message
+              : yesterdayOccupancyQuery.isError
+                ? normalizeApiError(yesterdayOccupancyQuery.error).message
+                : null
+          }
+          lastUpdated={
+            occupancyQuery.dataUpdatedAt > 0
+              ? occupancyQuery.dataUpdatedAt
+              : null
+          }
+          onRetry={() => {
+            void occupancyQuery.refetch();
+            void yesterdayOccupancyQuery.refetch();
+          }}
+          className="lg:col-span-8"
         />
 
         {/* Demographics Distribution + Demographics Trend (2-Column Row) */}
@@ -312,26 +510,7 @@ export function DashboardPage() {
           className="lg:col-span-7"
         />
 
-        {/* Demographics Share + Dwell Time Distribution (2-Column Row) */}
-        <DemographicsShareChart
-          points={demographicsVm.trendPoints}
-          categories={demographicsVm.categories}
-          timezone={activeSite?.timezone ?? 'UTC'}
-          loading={demographicsQuery.isLoading || sitesQuery.isLoading}
-          error={
-            demographicsQuery.isError
-              ? normalizeApiError(demographicsQuery.error).message
-              : null
-          }
-          lastUpdated={
-            demographicsQuery.dataUpdatedAt > 0
-              ? demographicsQuery.dataUpdatedAt
-              : null
-          }
-          onRetry={() => void demographicsQuery.refetch()}
-          className="lg:col-span-6"
-        />
-
+        {/* Dwell Time Distribution + Visitors Still Inside (2-Column Row) */}
         <DwellDistributionChart
           records={entryExitQuery.data?.records ?? []}
           loading={entryExitQuery.isLoading || sitesQuery.isLoading}
@@ -349,26 +528,55 @@ export function DashboardPage() {
           className="lg:col-span-6"
         />
 
+        <InsideVisitorsCard
+          records={entryExitQuery.data?.records ?? []}
+          loading={entryExitQuery.isLoading || sitesQuery.isLoading}
+          error={
+            entryExitQuery.isError
+              ? normalizeApiError(entryExitQuery.error).message
+              : null
+          }
+          lastUpdated={
+            entryExitQuery.dataUpdatedAt > 0
+              ? entryExitQuery.dataUpdatedAt
+              : null
+          }
+          onRetry={() => void entryExitQuery.refetch()}
+          zoneFilter={selectedZoneFilter}
+          className="lg:col-span-6"
+        />
+
         {/* Real-Time Zone Occupancy & Movement Flow (2-Column Row) */}
         <ZoneOccupancyChart
           siteId={selectedSiteId}
           zones={activeSite?.zones}
+          records={entryExitQuery.data?.records ?? []}
+          loading={entryExitQuery.isLoading || sitesQuery.isLoading}
+          lastUpdated={
+            entryExitQuery.dataUpdatedAt > 0
+              ? entryExitQuery.dataUpdatedAt
+              : null
+          }
+          onZoneSelect={handleZoneSelect}
           className="lg:col-span-6"
         />
 
-        <MovementFlowChart siteId={selectedSiteId} className="lg:col-span-6" />
-
-        {/* Zone & Floor Live Presence + Operator Attention */}
-        <div className="lg:col-span-12">
-          <ZonePresencePanel
-            siteId={selectedSiteId}
-            zones={activeSite?.zones}
-          />
-        </div>
+        <MovementFlowChart
+          siteId={selectedSiteId}
+          records={entryExitQuery.data?.records ?? []}
+          loading={entryExitQuery.isLoading || sitesQuery.isLoading}
+          lastUpdated={
+            entryExitQuery.dataUpdatedAt > 0
+              ? entryExitQuery.dataUpdatedAt
+              : null
+          }
+          onZoneSelect={handleZoneSelect}
+          className="lg:col-span-6"
+        />
 
         {/* Recent Movement Activity Panel */}
         <div className="lg:col-span-12">
-          <RecentActivityPanel />
+          <RecentActivityPanel zoneFilter={selectedZoneFilter} />
         </div>
       </div>
     </section>

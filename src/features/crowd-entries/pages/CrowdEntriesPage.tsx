@@ -1,6 +1,12 @@
 import { useEffect, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Calendar, MapPin, RefreshCw, SlidersHorizontal } from 'lucide-react';
+import {
+  Calendar,
+  Download,
+  MapPin,
+  RefreshCw,
+  SlidersHorizontal,
+} from 'lucide-react';
 import { PageHeader } from '@/components/common/PageHeader';
 import { EmptyState } from '@/components/common/EmptyState';
 import { ErrorState } from '@/components/common/ErrorState';
@@ -120,6 +126,44 @@ export function CrowdEntriesPage() {
     updateParams({ page: String(nextPage) });
   };
 
+  const handleExportCsv = () => {
+    if (filteredRecords.length === 0) return;
+    const sanitizeCell = (raw: string) => {
+      const safe = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+      return `"${safe.replaceAll('"', '""')}"`;
+    };
+    const header = [
+      'Visitor Name',
+      'Gender',
+      'Zone',
+      'Status',
+      'Entry Time',
+      'Exit Time',
+      'Dwell Time',
+    ].join(',');
+    const rows = filteredRecords.map((r) =>
+      [
+        r.personName,
+        r.gender,
+        r.zoneName,
+        r.statusLabel,
+        r.entryLocal,
+        r.exitLocal,
+        r.formattedDwell,
+      ]
+        .map(sanitizeCell)
+        .join(','),
+    );
+    const csv = [header, ...rows].join('\r\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `crowdsense-entries-page-${pageNumber}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
   return (
     <section className="space-y-6" aria-label="Crowd entries">
       <PageHeader
@@ -134,6 +178,17 @@ export function CrowdEntriesPage() {
                   : null
               }
             />
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={handleExportCsv}
+              disabled={filteredRecords.length === 0}
+              className="h-9 rounded-lg"
+            >
+              <Download className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Export CSV</span>
+            </Button>
             <Button
               type="button"
               variant="outline"

@@ -46,6 +46,7 @@ interface SocketStoreState {
   setStatus: (status: SocketConnectionStatus) => void;
   recordLiveOccupancy: (siteKey: string, event: LiveOccupancyEvent) => boolean;
   recordAlert: (event: AlertEvent) => boolean;
+  clearAlerts: () => void;
   clearRealtimeState: () => void;
 }
 
@@ -187,6 +188,8 @@ export const useSocketStore = create<SocketStoreState>((set, get) => ({
     });
     return true;
   },
+
+  clearAlerts: () => set({ alerts: [], attentionZones: {} }),
 
   clearRealtimeState: () =>
     set({

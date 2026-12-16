@@ -25,6 +25,7 @@ interface BaseChartProps {
   emptyMessage?: string;
   onRetry?: () => void;
   onLegendSelectChange?: (selected: Record<string, boolean>) => void;
+  onDataClick?: (name: string) => void;
   ariaLabel: string;
   description?: string;
   className?: string;
@@ -41,6 +42,7 @@ export const BaseChart = forwardRef<BaseChartHandle, BaseChartProps>(
       emptyMessage,
       onRetry,
       onLegendSelectChange,
+      onDataClick,
       ariaLabel,
       description,
       className,
@@ -53,6 +55,8 @@ export const BaseChart = forwardRef<BaseChartHandle, BaseChartProps>(
     const legendSelectedRef = useRef<Record<string, boolean> | null>(null);
     const onLegendChangeRef = useRef(onLegendSelectChange);
     onLegendChangeRef.current = onLegendSelectChange;
+    const onDataClickRef = useRef(onDataClick);
+    onDataClickRef.current = onDataClick;
 
     const descId = useId();
     const showChart = !loading && !error && !empty;
@@ -112,7 +116,15 @@ export const BaseChart = forwardRef<BaseChartHandle, BaseChartProps>(
       };
 
       chart.on?.('datazoom', handleDataZoom);
+      const handleClick = (params: unknown) => {
+        const event = params as { name?: unknown };
+        if (typeof event.name === 'string' && event.name.length > 0) {
+          onDataClickRef.current?.(event.name);
+        }
+      };
+
       chart.on?.('legendselectchanged', handleLegendSelect);
+      chart.on?.('click', handleClick);
 
       const observer =
         typeof ResizeObserver !== 'undefined'
@@ -125,6 +137,7 @@ export const BaseChart = forwardRef<BaseChartHandle, BaseChartProps>(
       return () => {
         chart.off?.('datazoom', handleDataZoom);
         chart.off?.('legendselectchanged', handleLegendSelect);
+        chart.off?.('click', handleClick);
         observer?.disconnect();
         chart.dispose();
         instanceRef.current = null;

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import {
   Bell,
@@ -8,6 +8,7 @@ import {
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
+  Trash2,
   Users,
   X,
 } from 'lucide-react';
@@ -24,10 +25,12 @@ import { OfflineBanner } from '@/components/common/OfflineBanner';
 import { ProfileAvatar } from '@/components/common/ProfileAvatar';
 import { StatusBadge } from '@/components/common/StatusBadge';
 import { ThemeSwitcher } from '@/components/common/ThemeSwitcher';
+import { useCrowdEntries } from '@/features/crowd-entries/hooks/useCrowdEntries';
 import { useSocketStore } from '@/features/realtime/socket.store';
 import { useRealtime } from '@/features/realtime/useRealtime';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import { useAuthStore } from '@/stores/useAuthStore';
+import { useDashboardStore } from '@/stores/useDashboardStore';
 
 const SIDEBAR_STORAGE_KEY = 'crowdsense-sidebar-collapsed';
 
@@ -44,6 +47,9 @@ function getInitialCollapsed(): boolean {
 export function AppShell() {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [alertsOpen, setAlertsOpen] = useState(false);
+  const [alertFilter, setAlertFilter] = useState<
+    'all' | 'high' | 'entry' | 'exit'
+  >('all');
   const [collapsed, setCollapsed] = useState<boolean>(getInitialCollapsed);
 
   const isOnline = useOnlineStatus();
@@ -52,6 +58,74 @@ export function AppShell() {
   const clearSession = useAuthStore((state) => state.clearSession);
   const { status, isStale } = useRealtime();
   const alerts = useSocketStore((state) => state.alerts);
+  const clearAlerts = useSocketStore((state) => state.clearAlerts);
+  const selectedSiteId = useDashboardStore((state) => state.selectedSiteId);
+  const dateRange = useDashboardStore((state) => state.dateRange);
+
+  const historyEntriesQuery = useCrowdEntries(
+    selectedSiteId
+      ? {
+          siteId: selectedSiteId,
+          fromUtc: dateRange.fromUtc,
+          toUtc: dateRange.toUtc,
+          pageNumber: 1,
+          pageSize: 25,
+        }
+      : null,
+    alertsOpen && alerts.length === 0 && Boolean(selectedSiteId),
+  );
+
+  const historicalAlertItems = useMemo(() => {
+    if (alerts.length > 0 || !historyEntriesQuery.data?.records) return [];
+    const items: Array<{
+      eventId: string;
+      action: 'entry' | 'exit';
+      zoneId?: string;
+      zoneName: string;
+      personName: string;
+      severity: string;
+      timestampUtc: number;
+    }> = [];
+
+    for (const r of historyEntriesQuery.data.records) {
+      items.push({
+        eventId: `hist-in-${r.personId}-${r.entryUtc}`,
+        action: 'entry',
+        zoneId: r.zoneId,
+        zoneName: r.zoneName,
+        personName: r.personName,
+        severity: r.severity,
+        timestampUtc: r.entryUtc,
+      });
+      if (!r.isInside && r.exitUtc !== null) {
+        items.push({
+          eventId: `hist-out-${r.personId}-${r.exitUtc}`,
+          action: 'exit',
+          zoneId: r.zoneId,
+          zoneName: r.zoneName,
+          personName: r.personName,
+          severity: r.severity,
+          timestampUtc: r.exitUtc,
+        });
+      }
+    }
+
+    return items.sort((a, b) => b.timestampUtc - a.timestampUtc);
+  }, [alerts.length, historyEntriesQuery.data]);
+
+  const isShowingHistory =
+    alerts.length === 0 && historicalAlertItems.length > 0;
+  const sourceAlerts = alerts.length > 0 ? alerts : historicalAlertItems;
+
+  const filteredAlerts = sourceAlerts.filter((a) => {
+    if (alertFilter === 'high') {
+      const sev = a.severity?.toLowerCase();
+      return sev === 'high' || sev === 'critical';
+    }
+    if (alertFilter === 'entry') return a.action.toLowerCase() === 'entry';
+    if (alertFilter === 'exit') return a.action.toLowerCase() === 'exit';
+    return true;
+  });
 
   const toggleCollapsed = () => {
     setCollapsed((prev) => {
@@ -337,40 +411,105 @@ export function AppShell() {
         title="Movement Alerts"
         description="Real-time entry and exit notifications received via Socket.IO."
       >
-        {alerts.length === 0 ? (
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div
+            className="flex flex-wrap items-center gap-1.5"
+            role="group"
+            aria-label="Filter movement alerts"
+          >
+            {(
+              [
+                { id: 'all', label: 'All' },
+                { id: 'high', label: 'High' },
+                { id: 'entry', label: 'Entry' },
+                { id: 'exit', label: 'Exit' },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => setAlertFilter(opt.id)}
+                className={cn(
+                  'rounded-md border px-2.5 py-1 text-xs font-medium transition-colors',
+                  alertFilter === opt.id
+                    ? 'border-primary bg-primary text-primary-foreground'
+                    : 'border-border bg-card text-muted-foreground hover:bg-muted',
+                )}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+
+          {alerts.length > 0 && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={clearAlerts}
+              className="h-7 px-2 text-xs text-muted-foreground hover:text-destructive"
+            >
+              <Trash2 className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
+              <span>Clear</span>
+            </Button>
+          )}
+        </div>
+
+        {isShowingHistory && (
+          <p className="mb-2.5 rounded-lg border border-border/70 bg-muted/40 px-3 py-1.5 text-xs text-muted-foreground">
+            Showing recent entry–exit history (awaiting live Socket.IO alerts).
+          </p>
+        )}
+
+        {filteredAlerts.length === 0 ? (
           <EmptyState
-            title="No alerts received"
-            description="Live entry and exit alerts will appear here when emitted by the backend."
+            title={
+              sourceAlerts.length === 0
+                ? 'No alerts received'
+                : 'No matching alerts'
+            }
+            description={
+              sourceAlerts.length === 0
+                ? 'Live entry and exit alerts will appear here when emitted by the backend.'
+                : 'No alerts match the selected filter.'
+            }
             icon={<Bell className="h-5 w-5" />}
           />
         ) : (
           <ul className="divide-y rounded-xl border">
-            {alerts.slice(0, 25).map((alert, idx) => (
-              <li
-                key={
-                  alert.eventId ??
-                  `${alert.action}-${alert.timestampUtc}-${idx}`
-                }
-                className="flex items-center justify-between gap-3 px-3.5 py-3 text-sm"
-              >
-                <div className="min-w-0">
-                  <p className="truncate font-medium capitalize text-foreground">
-                    {alert.action}
-                    {alert.zoneName || alert.zoneId
-                      ? ` • ${alert.zoneName ?? alert.zoneId}`
-                      : ''}
-                  </p>
-                  <p className="text-xs text-muted-foreground tabular-nums">
-                    {formatDistanceToNow(alert.timestampUtc, {
-                      addSuffix: true,
-                    })}
-                  </p>
-                </div>
-                {alert.severity && (
-                  <StatusBadge label={alert.severity} tone="neutral" />
-                )}
-              </li>
-            ))}
+            {filteredAlerts.slice(0, 25).map((alert, idx) => {
+              const personLabel =
+                'personName' in alert && alert.personName
+                  ? ` (${alert.personName})`
+                  : '';
+              return (
+                <li
+                  key={
+                    alert.eventId ??
+                    `${alert.action}-${alert.timestampUtc}-${idx}`
+                  }
+                  className="flex items-center justify-between gap-3 px-3.5 py-3 text-sm"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate font-medium capitalize text-foreground">
+                      {alert.action}
+                      {alert.zoneName || alert.zoneId
+                        ? ` • ${alert.zoneName ?? alert.zoneId}`
+                        : ''}
+                      {personLabel}
+                    </p>
+                    <p className="text-xs text-muted-foreground tabular-nums">
+                      {formatDistanceToNow(alert.timestampUtc, {
+                        addSuffix: true,
+                      })}
+                    </p>
+                  </div>
+                  {alert.severity && (
+                    <StatusBadge label={alert.severity} tone="neutral" />
+                  )}
+                </li>
+              );
+            })}
           </ul>
         )}
       </Sheet>
