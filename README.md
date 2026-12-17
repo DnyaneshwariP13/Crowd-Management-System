@@ -107,9 +107,46 @@ npm run dev
 
 ---
 
-## Deployment & Documentation
+## Deployment
 
-The project includes production configurations for **Vercel** (`vercel.json`), **Docker + Nginx** (`Dockerfile`, `nginx.conf`), and **GitHub Actions** (`.github/workflows/ci.yml`).
+The repository is production-ready for **Vercel**, **Docker + Nginx**, and **GitHub Actions CI/CD**.
+
+> **Important:** `VITE_*` environment variables are embedded at build time. Production builds enforce `https://` for `VITE_API_BASE_URL` and `https://` or `wss://` for `VITE_SOCKET_URL` (see `src/config/env.ts`).
+
+### 1. Vercel (`vercel.json`)
+
+1. Import the repository into Vercel (Framework Preset: **Vite**, Build Command: `npm run build`, Output Directory: `dist`).
+2. Set the public **Environment Variables** in **Project Settings → Environment Variables**:
+   - `VITE_APP_NAME` = `CrowdSense`
+   - `VITE_API_BASE_URL` = `https://hiring-dev.internal.kloudspot.com/api`
+   - `VITE_SOCKET_URL` = `https://hiring-dev.internal.kloudspot.com`
+   - `VITE_SOCKET_PATH` = `/socket.io/`
+3. Deploy (or run `vercel --prod` via CLI). `vercel.json` handles SPA rewrites (`/(.*) -> /index.html`), asset caching, and security headers (`Content-Security-Policy`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`).
+
+### 2. Docker + Nginx (`Dockerfile`, `nginx.conf`)
+
+Multi-stage build (`node:22-alpine` → non-root `nginxinc/nginx-unprivileged:1.27-alpine` on port `8080`) with SPA routing fallback and `/healthz` health check:
+
+```bash
+# Build production image
+docker build --build-arg VITE_APP_NAME="CrowdSense" -t crowd-management-web:latest .
+
+# Run container on port 8080
+docker run -d --name crowd-web -p 8080:8080 crowd-management-web:latest
+
+# Verify health endpoint
+curl -f http://127.0.0.1:8080/healthz
+```
+
+For production HTTPS, terminate TLS at your reverse proxy or load balancer (e.g., AWS ALB, Cloudflare, or Nginx) forwarding traffic to container port `8080`.
+
+### 3. GitHub Actions CI/CD (`.github/workflows/ci.yml`)
+
+Every push and pull request targeting `main` runs formatting checks (`format:check`), ESLint, TypeScript checks, Vitest + v8 coverage (`test:coverage`), production build (`npm run build`), Playwright E2E tests (`npx playwright test --workers=1`), and `npm audit --omit=dev --audit-level=critical`.
+
+---
+
+## Documentation
 
 Detailed project documentation lives in `docs/`:
 
@@ -120,3 +157,4 @@ Detailed project documentation lives in `docs/`:
 - [docs/SECURITY.md](docs/SECURITY.md) & [docs/PERFORMANCE.md](docs/PERFORMANCE.md) — Security & performance audits
 - [docs/TESTING.md](docs/TESTING.md) — Automated testing strategy & results
 - [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) — CI/CD, Docker, Nginx & Vercel guide
+
