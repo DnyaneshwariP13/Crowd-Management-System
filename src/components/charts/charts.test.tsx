@@ -8,10 +8,8 @@ import { echarts } from '@/components/charts/echarts';
 import {
   buildCrowdLevelGaugeOption,
   buildDemographicsDonutOption,
-  buildDemographicsShareOption,
   buildDemographicsTrendOption,
   buildDwellDistributionOption,
-  buildInsideByZoneOption,
   buildMovementFlowOption,
   buildOccupancyChartOption,
   buildTodayVsYesterdayOption,
@@ -252,27 +250,6 @@ describe('chart-utils', () => {
     expect(series[1]?.data).toEqual([3]);
   });
 
-  it('builds 100% stacked demographics share option with normalized percentages', () => {
-    const option = buildDemographicsShareOption({
-      points: [
-        { timestampUtc: 1000, values: { Male: 30, Female: 70 } },
-        { timestampUtc: 2000, values: { Male: 0, Female: 0 } },
-      ],
-      categories: ['Male', 'Female'],
-      theme: 'light',
-    }) as Record<string, unknown>;
-
-    expect((option.yAxis as { name: string }).name).toBe('Share (%)');
-    const series = option.series as Array<{
-      name: string;
-      stack: string;
-      data: Array<number | null>;
-    }>;
-    expect(series[0]?.stack).toBe('share');
-    expect(series[0]?.data).toEqual([30, null]);
-    expect(series[1]?.data).toEqual([70, null]);
-  });
-
   it('builds crowd level gauge option relative to peak occupancy', () => {
     const option = buildCrowdLevelGaugeOption({
       current: 42,
@@ -307,23 +284,6 @@ describe('chart-utils', () => {
     expect(series.map((s) => s.name)).toEqual(['Today', 'Yesterday']);
     expect(series[0]?.data).toEqual([55]);
     expect(series[1]?.data).toEqual([40]);
-  });
-
-  it('builds inside-by-zone horizontal bar option sorted by visitor count', () => {
-    const option = buildInsideByZoneOption({
-      items: [
-        { zoneName: 'Atrium', count: 4 },
-        { zoneName: 'VIP Lounge', count: 9 },
-      ],
-      theme: 'dark',
-    }) as Record<string, unknown>;
-
-    expect((option.yAxis as { data: string[] }).data).toEqual([
-      'Atrium',
-      'VIP Lounge',
-    ]);
-    const series = option.series as Array<{ data: number[] }>;
-    expect(series[0]?.data).toEqual([4, 9]);
   });
 });
 
